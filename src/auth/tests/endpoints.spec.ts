@@ -64,11 +64,21 @@ describe('auth', () => {
       method: 'POST', path: '/recover/reset-password', body: { token: 't', password: 'new' },
     }],
     ['verify', c => c.auth.verify({
-      resource: 'project-1', scopes: ['read', 'write'], roles: ['owner'], reject_assurance_level_error: false,
+      resource: 'org:1', scopes: ['read', 'write'], roles: ['owner'], reject_assurance_level_error: false,
     }, user), {
       method: 'GET',
       path: '/session/validate',
-      query: { resource: 'project-1', scopes: 'read write', roles: 'owner', reject_assurance_level_error: 'false' },
+      query: { resource: 'org:1', scopes: 'read write', roles: 'owner', reject_assurance_level_error: 'false' },
+    }],
+    ['verify permissions of an API', c => c.auth.verify({
+      resource: 'org:1', audience: 'https://api.example.com', scopes: ['project:write'],
+    }, user), {
+      method: 'GET',
+      path: '/session/validate',
+      query: { resource: 'org:1', audience: 'https://api.example.com', scopes: 'project:write' },
+    }],
+    ['issueTargetToken', c => c.auth.issueTargetToken({ audience: 'https://api.example.com', target: 'org:1' }, user), {
+      method: 'POST', path: '/session/target-token', body: { audience: 'https://api.example.com', target: 'org:1' },
     }],
     ['verify without a grant', c => c.auth.verify(undefined, user), {
       method: 'GET', path: '/session/validate',
@@ -204,35 +214,17 @@ describe('auth.challenges', () => {
 })
 
 describe('auth.grants', () => {
-  const invites = [{ email: 'a@b.co', scopes: ['read'] }]
-
   run([
-    ['list', c => c.auth.grants.list('org', user), { method: 'GET', path: '/grants', query: { context: 'org' } }],
-    ['list every context', c => c.auth.grants.list(undefined, user), { method: 'GET', path: '/grants' }],
-    ['getMembers', c => c.auth.grants.getMembers('project-1', user), {
-      method: 'GET', path: '/grants/members', query: { resource: 'project-1' },
+    ['list', c => c.auth.grants.list({ type: 'org', audience: 'https://api.example.com' }, user), {
+      method: 'GET', path: '/grants', query: { type: 'org', audience: 'https://api.example.com' },
     }],
-    ['invite', c => c.auth.grants.invite(
-      { resource: 'project-1', invites, nonce: 'n' },
-      { ...user, redirect_uri: 'https://app.co/accept' },
-    ), {
-      method: 'POST',
-      path: '/grants/invites',
-      body: { resource: 'project-1', invites, redirect_uri: 'https://app.co/accept' },
-      nonce: 'n',
+    ['list every grant', c => c.auth.grants.list(undefined, user), { method: 'GET', path: '/grants' }],
+    ['getMembers', c => c.auth.grants.getMembers('org:1', user), {
+      method: 'GET', path: '/grants/members', query: { resource: 'org:1' },
     }],
     ['get', c => c.auth.grants.get('grant-1', user), { method: 'GET', path: '/grants/grant-1' }],
-    ['revoke', c => c.auth.grants.revoke({ id: 'grant-1', nonce: 'n' }, user), {
-      method: 'DELETE', path: '/grants/grant-1/revoke', nonce: 'n',
-    }],
     ['accept', c => c.auth.grants.accept('grant-1', user), { method: 'PATCH', path: '/grants/grant-1/accept' }],
     ['cancel', c => c.auth.grants.cancel('grant-1', user), { method: 'PATCH', path: '/grants/grant-1/cancel' }],
-    ['block', c => c.auth.grants.block({ id: 'grant-1', nonce: 'n' }, user), {
-      method: 'PATCH', path: '/grants/grant-1/block', nonce: 'n',
-    }],
-    ['update', c => c.auth.grants.update('grant-1', { scopes: ['read'], nonce: 'n' }, user), {
-      method: 'PATCH', path: '/grants/grant-1', body: { scopes: ['read'] }, nonce: 'n',
-    }],
     ['leave', c => c.auth.grants.leave({ id: 'grant-1', nonce: 'n' }, user), {
       method: 'PATCH', path: '/grants/grant-1/leave', nonce: 'n',
     }],
@@ -263,8 +255,39 @@ describe('auth.oauth', () => {
       },
       apiKey: false,
     }],
+    ['exchangeCodeForToken without PKCE', c => c.auth.oauth.exchangeCodeForToken({
+      code: 'c', client_id: 'app', client_secret: 's',
+    }), {
+      method: 'POST',
+      path: '/oauth/token',
+      body: { grant_type: 'authorization_code', code: 'c', client_id: 'app', client_secret: 's' },
+      apiKey: false,
+    }],
+    ['refreshToken to a target', c => c.auth.oauth.refreshToken({
+      refresh_token: 'rt', client_id: 'app', scope: 'project:read', target: 'org:1',
+    }), {
+      method: 'POST',
+      path: '/oauth/token',
+      body: { grant_type: 'refresh_token', refresh_token: 'rt', client_id: 'app', scope: 'project:read', target: 'org:1' },
+      apiKey: false,
+    }],
+    ['revokeToken', c => c.auth.oauth.revokeToken({ token: 'rt', token_type_hint: 'refresh_token', client_id: 'app' }), {
+      method: 'POST',
+      path: '/oauth/revoke',
+      body: { token: 'rt', token_type_hint: 'refresh_token', client_id: 'app' },
+      apiKey: false,
+    }],
+    ['introspectToken', c => c.auth.oauth.introspectToken({ token: 'at', client_id: 'app', client_secret: 's' }), {
+      method: 'POST',
+      path: '/oauth/introspect',
+      body: { token: 'at', client_id: 'app', client_secret: 's' },
+      apiKey: false,
+    }],
     ['getAuthorization', c => c.auth.oauth.getAuthorization('authz-1', user), {
-      method: 'GET', path: '/oauth/authorizations/authz-1',
+      method: 'GET', path: '/oauth/authorizations/authz-1', bearer: true,
+    }],
+    ['getAuthorization without a session', c => c.auth.oauth.getAuthorization('authz-1'), {
+      method: 'GET', path: '/oauth/authorizations/authz-1', bearer: false,
     }],
     ['consent', c => c.auth.oauth.consent('authz-1', 'approve', user), {
       method: 'POST', path: '/oauth/authorizations/authz-1/consent', body: { action: 'approve' },
@@ -288,6 +311,7 @@ describe('auth.admin', () => {
     redirect_uris: ['https://app.co/cb'],
     grant_types: ['authorization_code' as const],
   }
+  const scope = { resource_server: 'https://api.example.com', value: 'project:read' }
 
   run([
     ['users.create', c => c.auth.admin.users.create({ email: 'a@b.co' }), {
@@ -324,26 +348,73 @@ describe('auth.admin', () => {
     }],
     ['roles.list', c => c.auth.admin.roles.list('org'), { method: 'GET', path: '/admin/roles', query: { context: 'org' } }],
     ['roles.list every context', c => c.auth.admin.roles.list(), { method: 'GET', path: '/admin/roles' }],
-    ['roles.create', c => c.auth.admin.roles.create({ name: 'Owner', key: 'owner', context: 'org', scopes: ['*'] }), {
-      method: 'POST', path: '/admin/roles', body: { name: 'Owner', key: 'owner', context: 'org', scopes: ['*'] },
+    ['roles.create', c => c.auth.admin.roles.create({ name: 'Owner', key: 'owner', context: 'org', full_access: true }), {
+      method: 'POST', path: '/admin/roles', body: { name: 'Owner', key: 'owner', context: 'org', full_access: true },
     }],
-    ['roles.update', c => c.auth.admin.roles.update('role-1', { name: 'Admin' }), {
-      method: 'PATCH', path: '/admin/roles/role-1', body: { name: 'Admin' },
+    ['roles.create with permissions', c => c.auth.admin.roles.create({
+      name: 'Viewer', key: 'viewer', context: 'org', scopes: [scope],
+    }), {
+      method: 'POST', path: '/admin/roles', body: { name: 'Viewer', key: 'viewer', context: 'org', scopes: [scope] },
+    }],
+    ['roles.update', c => c.auth.admin.roles.update('role-1', { name: 'Admin', scopes: [scope] }), {
+      method: 'PATCH', path: '/admin/roles/role-1', body: { name: 'Admin', scopes: [scope] },
     }],
     ['roles.delete', c => c.auth.admin.roles.delete('role-1'), { method: 'DELETE', path: '/admin/roles/role-1' }],
-    ['grants.list', c => c.auth.admin.grants.list({ resource: 'project-1' }), {
-      method: 'GET', path: '/admin/grants', query: { resource: 'project-1' },
+    ['grants.list', c => c.auth.admin.grants.list({ resource: 'org:1' }), {
+      method: 'GET', path: '/admin/grants', query: { resource: 'org:1' },
     }],
     ['grants.list without filters', c => c.auth.admin.grants.list(), { method: 'GET', path: '/admin/grants' }],
-    ['grants.set', c => c.auth.admin.grants.set({ resource: 'project-1', granted_to_user_id: 'user-1' }), {
-      method: 'POST', path: '/admin/grants', body: { resource: 'project-1', granted_to_user_id: 'user-1' },
+    ['grants.set', c => c.auth.admin.grants.set({ resource: 'org:1', granted_to_user_id: 'user-1', scopes: [scope] }), {
+      method: 'POST', path: '/admin/grants', body: { resource: 'org:1', granted_to_user_id: 'user-1', scopes: [scope] },
     }],
+    ['grants.invite', c => c.auth.admin.grants.invite(
+      { invited_by_user_id: 'user-1', resource: 'org:1', invites: [{ email: 'a@b.co', scopes: [scope] }] },
+      { redirect_uri: 'https://app.co/accept' },
+    ), {
+      method: 'POST',
+      path: '/admin/grants/invites',
+      body: {
+        invited_by_user_id: 'user-1',
+        resource: 'org:1',
+        invites: [{ email: 'a@b.co', scopes: [scope] }],
+        redirect_uri: 'https://app.co/accept',
+      },
+    }],
+    ['grants.block', c => c.auth.admin.grants.block('grant-1'), { method: 'PATCH', path: '/admin/grants/grant-1/block' }],
     ['grants.delete', c => c.auth.admin.grants.delete('grant-1'), { method: 'DELETE', path: '/admin/grants/grant-1' }],
     ['grants.deleteByResource', c => c.auth.admin.grants.deleteByResource('org:1/project'), {
       method: 'DELETE', path: '/admin/resources/org%3A1%2Fproject/grants',
     }],
     ['oauthClients.create', c => c.auth.admin.oauthClients.create(app), {
       method: 'POST', path: '/admin/oauth/clients', body: app,
+    }],
+    ['oauthClients.create limited to permissions', c => c.auth.admin.oauthClients.create({ ...app, scopes: [scope] }), {
+      method: 'POST', path: '/admin/oauth/clients', body: { ...app, scopes: [scope] },
+    }],
+    ['resourceServers.create', c => c.auth.admin.resourceServers.create({ identifier: 'https://api.example.com', name: 'Core' }), {
+      method: 'POST', path: '/admin/resource-servers', body: { identifier: 'https://api.example.com', name: 'Core' },
+    }],
+    ['resourceServers.list', c => c.auth.admin.resourceServers.list(), { method: 'GET', path: '/admin/resource-servers' }],
+    ['resourceServers.get', c => c.auth.admin.resourceServers.get('rs-1'), {
+      method: 'GET', path: '/admin/resource-servers/rs-1',
+    }],
+    ['resourceServers.update', c => c.auth.admin.resourceServers.update('rs-1', { name: 'Core API' }), {
+      method: 'PATCH', path: '/admin/resource-servers/rs-1', body: { name: 'Core API' },
+    }],
+    ['resourceServers.delete', c => c.auth.admin.resourceServers.delete('rs-1'), {
+      method: 'DELETE', path: '/admin/resource-servers/rs-1',
+    }],
+    ['resourceServers.scopes.list', c => c.auth.admin.resourceServers.scopes.list('rs-1'), {
+      method: 'GET', path: '/admin/resource-servers/rs-1/scopes',
+    }],
+    ['resourceServers.scopes.create', c => c.auth.admin.resourceServers.scopes.create('rs-1', { value: 'project:read' }), {
+      method: 'POST', path: '/admin/resource-servers/rs-1/scopes', body: { value: 'project:read' },
+    }],
+    ['resourceServers.scopes.update', c => c.auth.admin.resourceServers.scopes.update('rs-1', 'sc-1', { description: 'Read' }), {
+      method: 'PATCH', path: '/admin/resource-servers/rs-1/scopes/sc-1', body: { description: 'Read' },
+    }],
+    ['resourceServers.scopes.delete', c => c.auth.admin.resourceServers.scopes.delete('rs-1', 'sc-1'), {
+      method: 'DELETE', path: '/admin/resource-servers/rs-1/scopes/sc-1',
     }],
     ['oauthClients.list', c => c.auth.admin.oauthClients.list(), { method: 'GET', path: '/admin/oauth/clients' }],
     ['oauthClients.get', c => c.auth.admin.oauthClients.get('app-1'), {

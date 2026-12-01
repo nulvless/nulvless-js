@@ -234,6 +234,15 @@ describe('HttpClient', () => {
       })
     })
 
+    it('maps an OAuth error body (RFC 6749 §5.2) to a NulvlessError', async () => {
+      mockFetch(reply({ status: 400, body: { error: 'invalid_grant', error_description: 'authorization code was already used' } }))
+
+      await expect(makeHttp().post('/oauth/token', {})).resolves.toEqual({
+        data: null,
+        error: { code: 'invalid_grant', message: 'authorization code was already used', status_code: 400 },
+      })
+    })
+
     it('falls back to the status text when the error body has no usable fields', async () => {
       mockFetch(
         new Response('oops', { status: 502, statusText: 'Bad Gateway' }),

@@ -5,17 +5,24 @@ import type {
   AdminCreateUserParams,
   AdminUpdateUserParams,
   AuthMethod,
+  CreateOAuthAppParams,
+  CreateResourceServerParams,
+  CreateResourceServerScopeParams,
   CreateRoleParams,
+  InviteGrantsParams,
   OAuthApp,
   Paginated,
   PaginateGrantsParams,
   PaginateUsersParams,
   Grant,
-  RegisterOAuthAppParams,
+  ResourceServer,
+  ResourceServerScope,
   Role,
   Session,
   SetGrantParams,
   UpdateOAuthAppParams,
+  UpdateResourceServerParams,
+  UpdateResourceServerScopeParams,
   UpdateRoleParams,
   User,
 } from '../types'
@@ -178,6 +185,30 @@ class AdminGrantsClient {
   }
 
   /**
+   * Invites users by email to a resource. Each invitation emails its address.
+   *
+   * @example
+   * await nulvless.auth.admin.grants.invite({
+   *   invited_by_user_id: user.id,
+   *   resource: 'org:l6tbwq349d20z18xnkc3ukyl',
+   *   invites: [{ email: 'ana@example.com', role_id: 'role_member' }],
+   * })
+   */
+  invite(params: InviteGrantsParams, options?: RequestOptions): Promise<NulvlessResult<Grant[]>> {
+    return this.http.post<Grant[]>('/admin/grants/invites', {
+      ...params,
+      ...(options?.redirect_uri ? { redirect_uri: options.redirect_uri } : {}),
+    }, options)
+  }
+
+  /**
+   * Blocks a grant: the user loses access and cannot ask for it again.
+   */
+  block(grantId: string, options?: RequestOptions): Promise<NulvlessResult<Grant>> {
+    return this.http.patch<Grant>(route`/admin/grants/${grantId}/block`, undefined, options)
+  }
+
+  /**
    * Deletes a grant by ID.
    */
   delete(grantId: string, options?: RequestOptions): Promise<NulvlessResult<null>> {
@@ -207,7 +238,7 @@ class AdminOAuthClientsClient {
    * Registers a new OAuth app. For confidential apps the response includes a
    * one-time `client_secret` — store it securely, it is never returned again.
    */
-  create(params: RegisterOAuthAppParams, options?: RequestOptions): Promise<NulvlessResult<OAuthApp>> {
+  create(params: CreateOAuthAppParams, options?: RequestOptions): Promise<NulvlessResult<OAuthApp>> {
     return this.http.post<OAuthApp>('/admin/oauth/clients', params, options)
   }
 
@@ -250,6 +281,89 @@ class AdminOAuthClientsClient {
 }
 
 /**
+ * Permissions of one API. Requires private key (`sk_`).
+ */
+class AdminResourceServerScopesClient {
+  constructor(private readonly http: HttpClient) {}
+
+  list(resourceServerId: string, options?: RequestOptions): Promise<NulvlessResult<ResourceServerScope[]>> {
+    return this.http.get<ResourceServerScope[]>(route`/admin/resource-servers/${resourceServerId}/scopes`, options)
+  }
+
+  create(
+    resourceServerId: string,
+    params: CreateResourceServerScopeParams,
+    options?: RequestOptions,
+  ): Promise<NulvlessResult<ResourceServerScope>> {
+    return this.http.post<ResourceServerScope>(route`/admin/resource-servers/${resourceServerId}/scopes`, params, options)
+  }
+
+  /**
+   * Changes the description of a permission. The value is immutable.
+   */
+  update(
+    resourceServerId: string,
+    scopeId: string,
+    params: UpdateResourceServerScopeParams,
+    options?: RequestOptions,
+  ): Promise<NulvlessResult<ResourceServerScope>> {
+    return this.http.patch<ResourceServerScope>(
+      route`/admin/resource-servers/${resourceServerId}/scopes/${scopeId}`,
+      params,
+      options,
+    )
+  }
+
+  delete(resourceServerId: string, scopeId: string, options?: RequestOptions): Promise<NulvlessResult<null>> {
+    return this.http.delete<null>(route`/admin/resource-servers/${resourceServerId}/scopes/${scopeId}`, options)
+  }
+}
+
+/**
+ * The APIs the project protects (resource servers) and their permissions.
+ * Requires private key (`sk_`). No bearer token needed.
+ */
+class AdminResourceServersClient {
+  readonly scopes: AdminResourceServerScopesClient
+
+  constructor(private readonly http: HttpClient) {
+    this.scopes = new AdminResourceServerScopesClient(http)
+  }
+
+  /**
+   * Registers an API.
+   *
+   * @example
+   * await nulvless.auth.admin.resourceServers.create({ identifier: 'https://api.example.com', name: 'Core API' })
+   */
+  create(params: CreateResourceServerParams, options?: RequestOptions): Promise<NulvlessResult<ResourceServer>> {
+    return this.http.post<ResourceServer>('/admin/resource-servers', params, options)
+  }
+
+  list(options?: RequestOptions): Promise<NulvlessResult<ResourceServer[]>> {
+    return this.http.get<ResourceServer[]>('/admin/resource-servers', options)
+  }
+
+  get(id: string, options?: RequestOptions): Promise<NulvlessResult<ResourceServer>> {
+    return this.http.get<ResourceServer>(route`/admin/resource-servers/${id}`, options)
+  }
+
+  /**
+   * Renames an API or changes its description. The identifier is immutable.
+   */
+  update(id: string, params: UpdateResourceServerParams, options?: RequestOptions): Promise<NulvlessResult<ResourceServer>> {
+    return this.http.patch<ResourceServer>(route`/admin/resource-servers/${id}`, params, options)
+  }
+
+  /**
+   * Deletes an API with its permissions.
+   */
+  delete(id: string, options?: RequestOptions): Promise<NulvlessResult<null>> {
+    return this.http.delete<null>(route`/admin/resource-servers/${id}`, options)
+  }
+}
+
+/**
  * Admin namespace — platform management operations.
  *
  * Available on `createServerClient` only (requires private key `sk_`).
@@ -258,19 +372,22 @@ class AdminOAuthClientsClient {
  * Sub-namespaces:
  * - `admin.users` — create, list, update, delete users; manage sessions & factors
  * - `admin.roles` — create, list, update, delete roles
- * - `admin.grants` — set, list, delete platform grants
+ * - `admin.grants` — set, invite, block, list, delete platform grants
+ * - `admin.resourceServers` — APIs the project protects and their permissions
  * - `admin.oauthClients` — register and manage OAuth apps (clients)
  */
 export class AdminClient {
   readonly users: AdminUsersClient
   readonly roles: AdminRolesClient
   readonly grants: AdminGrantsClient
+  readonly resourceServers: AdminResourceServersClient
   readonly oauthClients: AdminOAuthClientsClient
 
   constructor(private readonly http: HttpClient) {
     this.users = new AdminUsersClient(http)
     this.roles = new AdminRolesClient(http)
     this.grants = new AdminGrantsClient(http)
+    this.resourceServers = new AdminResourceServersClient(http)
     this.oauthClients = new AdminOAuthClientsClient(http)
   }
 }

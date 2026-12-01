@@ -5,11 +5,14 @@ import type {
   ExchangeOAuthCodeParams,
   OAuthApp,
   OAuthAuthorization,
+  OAuthAuthorizationRedirect,
   OAuthAuthorizeParams,
   OAuthConsentAction,
   OAuthConsentResult,
   OAuthDiscovery,
   OAuthJWKS,
+  OAuthTokenIntrospection,
+  OAuthTokenLookupParams,
   OAuthTokenResponse,
   OAuthUserGrant,
   OAuthUserInfo,
@@ -57,9 +60,10 @@ export class OAuthGrantsClient extends AuthSubClient {
  * Available with both public (`pk_`) and private (`sk_`) keys.
  *
  * Method scopes:
- * - `token`, `register` — platform key only (no bearer token).
- * - `getAuthorization`, `consent`, `userinfo`, and the `grants` namespace —
- *   authenticated user (bearer token).
+ * - `exchangeCodeForToken`, `refreshToken`, `revokeToken`, `introspectToken`,
+ *   `register` — no platform key; the app authenticates with its client credentials.
+ * - `consent`, `userinfo`, and the `grants` namespace — authenticated user (bearer token).
+ * - `getAuthorization` — authenticated user, or no session for `prompt=none`.
  * - `discovery`, `jwks` — public OIDC metadata (no auth).
  *
  * The `/oauth/authorize` entry point is a browser redirect (302), not a JSON
@@ -83,10 +87,10 @@ export class OAuthClient extends AuthSubClient {
    * browser, returns `data.url` on the server. The endpoint itself is a 302
    * redirect, so the URL is composed from the discovery `authorization_endpoint`.
    *
-   * PKCE is required (RFC 7636, https://www.rfc-editor.org/rfc/rfc7636): provide
-   * `code_challenge` = BASE64URL(SHA256(code_verifier)) with
-   * `code_challenge_method: 'S256'`. Send the `code_verifier` later to
-   * `exchangeCodeForToken`.
+   * PKCE (RFC 7636) is required for public apps and optional for confidential
+   * ones: provide `code_challenge` = BASE64URL(SHA256(code_verifier)) with
+   * `code_challenge_method: 'S256'`, and send the `code_verifier` later to
+   * `exchangeCodeForToken`. The redirect back to the app carries `iss` (RFC 9207).
    *
    * @example
    * // Browser — redirects automatically
@@ -130,8 +134,8 @@ export class OAuthClient extends AuthSubClient {
    * (`POST /oauth/token`, `grant_type=authorization_code`).
    *
    * Called by the relying-party app after the user is redirected back with the
-   * `code`. PKCE `code_verifier` is required; `client_secret` only for
-   * confidential clients. Public endpoint — no platform key.
+   * `code`. `code_verifier` when the authorize request used PKCE; `client_secret`
+   * only for confidential clients. Public endpoint — no platform key.
    */
   exchangeCodeForToken(
     params: ExchangeOAuthCodeParams,
@@ -148,6 +152,8 @@ export class OAuthClient extends AuthSubClient {
    * Refreshes an access token using a refresh token
    * (`POST /oauth/token`, `grant_type=refresh_token`).
    *
+   * `scope` narrows the new access token to a subset of the granted scopes;
+   * `target` restricts it to one resource with the user's permissions on it.
    * `client_secret` only for confidential clients. Public endpoint — no
    * platform key.
    */
@@ -160,6 +166,30 @@ export class OAuthClient extends AuthSubClient {
       { grant_type: 'refresh_token', ...params },
       { ...options, skipApiKey: true },
     )
+  }
+
+  /**
+   * Revokes a token issued to the app and its session (RFC 7009, `POST /oauth/revoke`).
+   *
+   * Succeeds also for unknown, expired or foreign tokens. Public apps send
+   * only `client_id`. Public endpoint — no platform key.
+   */
+  revokeToken(params: OAuthTokenLookupParams, options?: RequestOptions): Promise<NulvlessResult<null>> {
+    return this.http.post<null>('/oauth/revoke', params, { ...options, skipApiKey: true })
+  }
+
+  /**
+   * Tells whether a token issued to the app is still active
+   * (RFC 7662, `POST /oauth/introspect`).
+   *
+   * Confidential apps only. Tokens of other apps, revoked or expired come back
+   * as `{ active: false }`. Public endpoint — no platform key.
+   */
+  introspectToken(
+    params: OAuthTokenLookupParams,
+    options?: RequestOptions,
+  ): Promise<NulvlessResult<OAuthTokenIntrospection>> {
+    return this.http.post<OAuthTokenIntrospection>('/oauth/introspect', params, { ...options, skipApiKey: true })
   }
 
   /**
@@ -180,15 +210,28 @@ export class OAuthClient extends AuthSubClient {
    * Claims the authorization for the authenticated user. When a matching
    * consent already exists it is auto-approved and `redirect.uri` is returned.
    *
-   * Requires authentication.
+   * Call it before showing the sign-in page: without a session it answers only
+   * `redirect.uri` (carrying `error=login_required`) when the app sent
+   * `prompt=none`, and fails with `unauthorized` otherwise. Always follow
+   * `redirect.uri` when present.
+   *
+   * @example
+   * const { data, error } = await nulvless.auth.oauth.getAuthorization(authorizationId)
+   * if (data?.redirect) window.location.href = data.redirect.uri
+   * else if (error) showSignIn()
    */
-  async getAuthorization(authorizationId: string, options?: RequestOptions): Promise<NulvlessResult<OAuthAuthorization>> {
+  async getAuthorization(
+    authorizationId: string,
+    options?: RequestOptions,
+  ): Promise<NulvlessResult<OAuthAuthorization | OAuthAuthorizationRedirect>> {
     const auth = await this.bearer(options)
-    if (!auth.ok) return { data: null, error: auth.error }
-    return this.http.get<OAuthAuthorization>(route`/oauth/authorizations/${authorizationId}`, {
-      ...options,
-      headers: { ...options?.headers, ...auth.headers },
-    })
+    return this.http.get<OAuthAuthorization | OAuthAuthorizationRedirect>(
+      route`/oauth/authorizations/${authorizationId}`,
+      {
+        ...options,
+        headers: { ...options?.headers, ...(auth.ok ? auth.headers : {}) },
+      },
+    )
   }
 
   /**

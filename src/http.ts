@@ -107,12 +107,19 @@ function extractErrorPayload(
 
   const record = body as Record<string, unknown>
 
-  const code = typeof record['code'] === 'string' ? record['code'] : 'unknown_error'
+  const code =
+    typeof record['code'] === 'string'
+      ? record['code']
+      : typeof record['error'] === 'string'
+        ? record['error']
+        : 'unknown_error'
 
   const message =
     typeof record['message'] === 'string' || Array.isArray(record['message'])
       ? (record['message'] as string | string[])
-      : fallback
+      : typeof record['error_description'] === 'string'
+        ? record['error_description']
+        : fallback
 
   return { code, message }
 }

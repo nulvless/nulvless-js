@@ -7,6 +7,7 @@ export interface ExpectedRequest {
   body?: unknown
   nonce?: string
   apiKey?: boolean
+  bearer?: boolean
 }
 
 export function expectRequest(request: RecordedRequest, basePath: string, expected: ExpectedRequest): void {
@@ -17,6 +18,7 @@ export function expectRequest(request: RecordedRequest, basePath: string, expect
     body: request.body,
     nonce: request.headers['nlv-sudo-nonce'],
     apiKey: 'x-platform-key' in request.headers,
+    ...(expected.bearer === undefined ? {} : { bearer: Object.keys(request.headers).some(name => name.toLowerCase() === 'authorization') }),
   }).toEqual({
     method: expected.method,
     path: `${basePath}${expected.path}`,
@@ -24,5 +26,6 @@ export function expectRequest(request: RecordedRequest, basePath: string, expect
     body: expected.body,
     nonce: expected.nonce,
     apiKey: expected.apiKey ?? true,
+    ...(expected.bearer === undefined ? {} : { bearer: expected.bearer }),
   })
 }

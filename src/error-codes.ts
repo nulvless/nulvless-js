@@ -50,8 +50,6 @@ export type AuthErrorCode =
   | 'action_verification_failed'
   | 'forbidden_resource_access'
   | 'forbidden_access_waiting_accept'
-  | 'forbidden_special_role_required'
-  | 'cannot_leave_owner_access'
   | 'permission_already_granted'
   | 'bad_oauth_state'
   | 'bad_oauth_callback'
@@ -62,6 +60,22 @@ export type AuthErrorCode =
   | 'oauth_email_not_verified'
   | 'oauth_account_link_required'
   | 'rate_limit_exceeded'
+
+export type OAuthErrorCode =
+  | 'invalid_request'
+  | 'invalid_client'
+  | 'invalid_grant'
+  | 'unauthorized_client'
+  | 'unsupported_grant_type'
+  | 'unsupported_response_type'
+  | 'invalid_scope'
+  | 'invalid_target'
+  | 'access_denied'
+  | 'invalid_token'
+  | 'insufficient_scope'
+  | 'invalid_client_metadata'
+  | 'server_error'
+  | 'consent_required'
 
 export type CommsErrorCode = 'unauthorized_platform' | 'rate_limit_exceeded'
 
@@ -79,5 +93,6 @@ export type ErrorCode =
   | SdkErrorCode
   | GatewayErrorCode
   | AuthErrorCode
+  | OAuthErrorCode
   | CommsErrorCode
   | (string & {})

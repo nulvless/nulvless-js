@@ -264,14 +264,20 @@ export interface SendOTPToUpdatePhoneParams extends Nonce {
 
 export type GrantStatus = 'granted' | 'invited' | 'requested' | 'blocked'
 
+export interface Scope {
+  resource_server: string
+  value: string
+}
+
 export interface Role {
   id: string
   name: string
   description?: string
   key: string
   context: string
-  scopes: string[]
-  cannot_scopes?: string[]
+  /** Grants every permission of every API, ignoring `scopes`. */
+  full_access: boolean
+  scopes: Scope[]
 }
 
 export interface Grant {
@@ -282,10 +288,16 @@ export interface Grant {
   resource: string
   granted_to?: User
   role?: Role
-  scopes: string[]
-  cannot_scopes: string[]
+  scopes: Scope[]
+  /** Only present when listed with `audience`. */
+  effective_scopes?: string[]
   created_at?: string
   updated_at?: string
+}
+
+export interface ReceivedGrantsFilters {
+  type?: string
+  audience?: string
 }
 
 /** Grouped grants returned by `auth.grants.getMembers`. */
@@ -299,27 +311,14 @@ export interface GrantMembers {
 export interface Invite {
   email: string
   role_id?: string
-  scopes?: string[]
-  cannot_scopes?: string[]
+  scopes?: Scope[]
 }
 
-export interface InviteParams extends Nonce {
+export interface InviteGrantsParams {
+  invited_by_user_id: string
   invites: Invite[]
   resource: string
   message?: string
-}
-
-export interface RevokeGrantParams extends Nonce {
-  id: string
-}
-
-export interface BlockGrantParams extends Nonce {
-  id: string
-}
-
-export interface UpdateGrantParams extends Nonce {
-  scopes?: string[]
-  cannot_scopes?: string[]
 }
 
 export interface LeaveGrantParams extends Nonce {
@@ -367,8 +366,7 @@ export interface SetGrantParams {
   resource: string
   granted_to_user_id: string
   role_id?: string
-  scopes?: string[]
-  cannot_scopes?: string[]
+  scopes?: Scope[]
 }
 
 export interface CreateRoleParams {
@@ -376,15 +374,53 @@ export interface CreateRoleParams {
   description?: string
   key: string
   context: string
-  scopes: string[]
-  cannot_scopes?: string[]
+  full_access?: boolean
+  scopes?: Scope[]
 }
 
 export interface UpdateRoleParams {
   name?: string
   description?: string
-  scopes?: string[]
-  cannot_scopes?: string[]
+  full_access?: boolean
+  scopes?: Scope[]
+}
+
+export interface ResourceServer {
+  id: string
+  identifier: string
+  name: string
+  description?: string
+  created_at?: string
+  updated_at?: string | null
+}
+
+export interface CreateResourceServerParams {
+  identifier: string
+  name: string
+  description?: string
+}
+
+export interface UpdateResourceServerParams {
+  name?: string
+  description?: string
+}
+
+export interface ResourceServerScope {
+  id: string
+  resource_server: string
+  value: string
+  description?: string
+  created_at?: string
+  updated_at?: string | null
+}
+
+export interface CreateResourceServerScopeParams {
+  value: string
+  description?: string
+}
+
+export interface UpdateResourceServerScopeParams {
+  description: string
 }
 
 export interface AdminCreateUserParams {
@@ -467,6 +503,7 @@ export type SignOutScope = 'global' | 'local' | 'others'
 
 export interface VerifyParams {
   resource?: string
+  audience?: string
   scopes?: string[]
   roles?: string[]
   reject_assurance_level_error?: boolean
@@ -484,6 +521,18 @@ export interface Verified {
     /** Date-time until sudo mode expires. Null/absent when not elevated. */
     sudo_expires_at?: string | null
   }
+}
+
+export interface TargetTokenParams {
+  audience: string
+  target: string
+}
+
+export interface TargetToken {
+  access_token: string
+  token_type: TokenType
+  expires_in: number
+  scope: string
 }
 
 export interface SessionFingerPrint {
@@ -534,6 +583,7 @@ export interface OAuthApp {
   client_uri?: string
   logo_uri?: string
   default_max_age?: number | null
+  scopes: Scope[]
   /** Only present right after create/regenerate (confidential apps). */
   client_secret?: string
   created_at?: string
@@ -551,6 +601,10 @@ export interface RegisterOAuthAppParams {
   default_max_age?: number | null
 }
 
+export interface CreateOAuthAppParams extends RegisterOAuthAppParams {
+  scopes?: Scope[]
+}
+
 /** `client_type` is immutable; the secret rotates via `regenerateSecret`. */
 export interface UpdateOAuthAppParams {
   token_endpoint_auth_method?: OAuthAppTokenEndpointAuthMethod
@@ -560,14 +614,18 @@ export interface UpdateOAuthAppParams {
   client_uri?: string
   logo_uri?: string
   default_max_age?: number | null
+  scopes?: Scope[]
 }
 
-/** Query parameters for the `/oauth/authorize` redirect (PKCE required, S256). */
+/**
+ * Query parameters for the `/oauth/authorize` redirect. PKCE (S256) is required
+ * for public apps and optional for confidential ones.
+ */
 export interface OAuthAuthorizeParams {
   client_id: string
   redirect_uri: string
-  code_challenge: string
-  code_challenge_method: 'S256'
+  code_challenge?: string
+  code_challenge_method?: 'S256'
   response_type?: 'code'
   scope?: string
   state?: string
@@ -581,7 +639,8 @@ export type OAuthPrompt = 'none' | 'login' | 'consent' | 'select_account'
 
 export interface ExchangeOAuthCodeParams {
   code: string
-  code_verifier: string
+  /** Required when the authorize request sent `code_challenge`, refused otherwise. */
+  code_verifier?: string
   redirect_uri?: string
   client_id?: string
   /** Only for confidential clients. */
@@ -594,6 +653,11 @@ export interface RefreshOAuthTokenParams {
   client_id?: string
   /** Only for confidential clients. */
   client_secret?: string
+  /** Space-separated subset of the originally granted scopes. */
+  scope?: string
+  /** API identifier; must be the one originally granted. */
+  resource?: string
+  target?: string
 }
 
 export interface OAuthTokenResponse {
@@ -607,6 +671,11 @@ export interface OAuthTokenResponse {
 
 export interface OAuthAuthorization {
   client: { id: string; name?: string; logo_uri?: string; uri?: string }
+  resource_server: {
+    identifier: string
+    name: string
+    scopes: Array<{ value: string; description?: string }>
+  } | null
   scope: string[]
   prompt: OAuthPrompt[]
   max_age: number | null
@@ -617,6 +686,11 @@ export interface OAuthAuthorization {
 export type OAuthConsentAction = 'approve' | 'deny'
 
 export interface OAuthConsentResult {
+  redirect: { uri: string }
+}
+
+/** Only without a session, when the app sent `prompt=none`. */
+export interface OAuthAuthorizationRedirect {
   redirect: { uri: string }
 }
 
@@ -634,6 +708,7 @@ export interface OAuthUserInfo {
 /** An app the authenticated user has authorized. */
 export interface OAuthUserGrant {
   client: { id: string; name?: string; logo_uri?: string; uri?: string }
+  resource_server: { identifier: string; name: string } | null
   scopes: string[]
   granted_at: string
 }
@@ -645,6 +720,8 @@ export interface OAuthDiscovery {
   userinfo_endpoint: string
   jwks_uri: string
   registration_endpoint: string
+  revocation_endpoint: string
+  introspection_endpoint: string
   response_types_supported: string[]
   subject_types_supported: string[]
   id_token_signing_alg_values_supported: string[]
@@ -652,6 +729,39 @@ export interface OAuthDiscovery {
   token_endpoint_auth_methods_supported: string[]
   grant_types_supported: string[]
   code_challenge_methods_supported: string[]
+  request_parameter_supported: boolean
+  request_uri_parameter_supported: boolean
+  authorization_response_iss_parameter_supported: boolean
+  revocation_endpoint_auth_methods_supported: string[]
+  introspection_endpoint_auth_methods_supported: string[]
+  claims_supported: string[]
+  claims_parameter_supported: boolean
+  acr_values_supported: AssuranceLevel[]
+}
+
+export type OAuthTokenTypeHint = 'access_token' | 'refresh_token'
+
+export interface OAuthTokenLookupParams {
+  token: string
+  /** Where to look first; the other type is still tried. */
+  token_type_hint?: OAuthTokenTypeHint
+  client_id?: string
+  /** Only for confidential clients. */
+  client_secret?: string
+}
+
+/** Inactive tokens carry only `active: false`. */
+export interface OAuthTokenIntrospection {
+  active: boolean
+  scope?: string
+  client_id?: string
+  sub?: string
+  aud?: string
+  iss?: string
+  exp?: number
+  iat?: number
+  token_type?: 'Bearer'
+  target?: string
 }
 
 export interface OAuthJWKS {
