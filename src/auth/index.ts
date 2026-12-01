@@ -19,6 +19,8 @@ import type {
   SignOutScope,
   SignUpParams,
   VerifyChallengeParams,
+  TargetToken,
+  TargetTokenParams,
   VerifyParams,
   Verified,
 } from './types'
@@ -354,10 +356,21 @@ export class AuthClient {
   }
 
   /**
-   * Validates the current session and optionally checks a grant.
+   * Validates the current session and optionally checks access.
+   *
+   * `resource` checks access to a `type:id`; `audience` with `scopes` checks
+   * permissions of that API. Fails with `forbidden_resource_access` when access
+   * is missing.
    *
    * Requires authentication. Token is resolved automatically from storage
    * (browser) or from `options.headers.Authorization` (server).
+   *
+   * @example
+   * await nulvless.auth.verify({
+   *   resource: 'org:l6tbwq349d20z18xnkc3ukyl',
+   *   audience: 'https://api.example.com',
+   *   scopes: ['project:write'],
+   * })
    */
   async verify(grant?: VerifyParams, options?: RequestOptions): Promise<NulvlessResult<Verified>> {
     const auth = await resolveBearer(this.http, this._getToken, options)
@@ -368,12 +381,38 @@ export class AuthClient {
       headers: { ...options?.headers, ...auth.headers },
       query: {
         ...(grant?.resource ? { resource: grant.resource } : {}),
+        ...(grant?.audience ? { audience: grant.audience } : {}),
         ...(grant?.scopes ? { scopes: grant.scopes.join(' ') } : {}),
         ...(grant?.roles ? { roles: grant.roles.join(' ') } : {}),
         ...(grant?.reject_assurance_level_error !== undefined
           ? { reject_assurance_level_error: String(grant.reject_assurance_level_error) }
           : {}),
       },
+    })
+  }
+
+  /**
+   * Issues an access token restricted to one resource (`POST /session/target-token`).
+   *
+   * `scope` carries the user's permissions on `target` for the API in `audience`.
+   * Expires with the session. Fails with `forbidden_resource_access` when the
+   * user has no access to the resource.
+   *
+   * Requires authentication.
+   *
+   * @example
+   * const { data } = await nulvless.auth.issueTargetToken({
+   *   audience: 'https://api.example.com',
+   *   target: 'org:l6tbwq349d20z18xnkc3ukyl',
+   * })
+   */
+  async issueTargetToken(params: TargetTokenParams, options?: RequestOptions): Promise<NulvlessResult<TargetToken>> {
+    const auth = await resolveBearer(this.http, this._getToken, options)
+    if (!auth.ok) return { data: null, error: auth.error }
+
+    return this.http.post<TargetToken>('/session/target-token', params, {
+      ...options,
+      headers: { ...options?.headers, ...auth.headers },
     })
   }
 

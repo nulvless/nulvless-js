@@ -6,6 +6,39 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+Permissions now belong to the APIs a project protects (resource servers), and resources are `type:id`. Requires the auth service with resource servers.
+
+### Added
+
+- `auth.admin.resourceServers` registers the APIs a project protects — `create`, `list`, `get`, `update`, `delete` — and their permissions under `auth.admin.resourceServers.scopes`. Access tokens issued for an API carry its identifier as `aud`.
+- `auth.verify({ audience, scopes })` checks permissions of one API, joining the user's grants, their roles and, for OAuth tokens, what the app may ask for.
+- `auth.issueTargetToken({ audience, target })` issues an access token restricted to one resource, with the user's permissions on it in `scope`, so an API can check access from the JWT alone.
+- `auth.grants.list({ type, audience })` keeps grants on one resource type and fills `Grant.effective_scopes` with the permissions on that API.
+- `auth.admin.grants.invite` and `auth.admin.grants.block` manage invitations and blocks with the private key.
+- `auth.oauth.revokeToken` (RFC 7009) and `auth.oauth.introspectToken` (RFC 7662).
+- `auth.oauth.refreshToken` accepts `scope` to narrow the new access token, `resource`, and `target` to restrict it to one resource.
+- `auth.admin.oauthClients.create` and `update` accept `scopes` to limit the permissions an app may ask for. `OAuthApp.scopes` lists them; empty means any.
+- `OAuthAuthorization.resource_server` and `OAuthUserGrant.resource_server` name the API the app asked access to, with the requested permissions and their descriptions.
+- `OAuthDiscovery` lists the revocation and introspection endpoints, `claims_supported`, `acr_values_supported` and the other metadata the server announces.
+- OAuth errors in the RFC 6749 format (`{ error, error_description }`) come back as `NulvlessError` with `code` and `message`. `OAuthErrorCode` lists their codes.
+
+### Changed
+
+- `Role.scopes`, `Grant.scopes`, `Invite.scopes`, `SetGrantParams.scopes`, `CreateRoleParams.scopes` and `UpdateRoleParams.scopes` are `Scope[]` — `{ resource_server, value }` — instead of strings. `Role.full_access` and `CreateRoleParams.full_access` grant every permission of every API.
+- Resources are `type:id`, such as `org:l6tbwq349d20z18xnkc3ukyl`; `Role.context` is the resource type.
+- `auth.grants.list(context)` is now `auth.grants.list({ type, audience })`.
+- `auth.oauth.getAuthorization` works without a session: when the app sent `prompt=none` it answers only `redirect.uri`, carrying `error=login_required`. Call it before showing the sign-in page and follow `redirect.uri` when present.
+- PKCE is optional for confidential apps: `OAuthAuthorizeParams.code_challenge` and `ExchangeOAuthCodeParams.code_verifier` are optional.
+
+### Removed
+
+- `auth.grants.invite`, `auth.grants.revoke`, `auth.grants.block` and `auth.grants.update`: the API no longer lets a user manage grants with their own session. Use `auth.admin.grants.invite`, `auth.admin.grants.block`, `auth.admin.grants.set` and `auth.admin.grants.delete` from your backend.
+- `cannot_scopes` on roles, grants and invites, which the API never returned.
+- `InviteParams`, `RevokeGrantParams`, `BlockGrantParams` and `UpdateGrantParams`. `InviteGrantsParams` replaces `InviteParams`.
+- The `forbidden_special_role_required` and `cannot_leave_owner_access` error codes, which the API no longer returns.
+
 ## [0.4.1] - 2026-11-16
 
 ### Fixed
