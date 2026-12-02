@@ -92,18 +92,13 @@ describe('HttpClient', () => {
       expect(requests.map(request => request.headers['nlv-lang'])).toEqual(['pt-BR', 'en-US'])
     })
 
-    it('signals user tracking whenever the option is set, including when it is false', async () => {
+    it('sends the device id when the client knows one', async () => {
       const { requests } = mockFetch()
 
-      await makeHttp({ trackUser: true }).get('/a')
-      await makeHttp({ trackUser: false }).get('/b')
-      await makeHttp().get('/c')
+      await makeHttp({ deviceId: async () => 'device-a' }).get('/a')
+      await makeHttp().get('/b')
 
-      expect(requests.map(request => request.headers['nlv-user-tracking'])).toEqual([
-        'true',
-        'false',
-        undefined,
-      ])
+      expect(requests.map(request => request.headers['nlv-device-id'])).toEqual(['device-a', undefined])
     })
 
     it('sends the sudo nonce only when one is given', async () => {

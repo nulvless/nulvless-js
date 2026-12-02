@@ -32,7 +32,7 @@ export class SessionsClient extends AuthSubClient {
 
   /**
    * Returns all active sessions for the authenticated user across all devices.
-   * The current session is marked with `is_current_session: true`.
+   * The current session is marked with `current: true`.
    */
   async list(options?: RequestOptions): Promise<NulvlessResult<Session[]>> {
     const auth = await this.bearer(options)

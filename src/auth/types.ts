@@ -535,36 +535,52 @@ export interface TargetToken {
   scope: string
 }
 
-export interface SessionFingerPrint {
-  hash?: string
-  ip?: string
-  browser?: { name?: string; version?: string }
-  engine?: { name?: string; version?: string }
-  cpu?: { architecture?: string }
-  os?: { name?: string; version?: string }
-  device?: { name?: string; type?: string }
-  location?: {
-    country?: string
-    region?: string
-    timezone?: string
-    city?: string
-    position?: { lat?: number; lng?: number }
-  }
+export type DeviceType = 'desktop' | 'mobile' | 'tablet' | 'other'
+
+/** The device a session was opened on. The same device keeps the same `hash` across sessions. */
+export interface SessionDevice {
+  hash: string
+  type: DeviceType
+  browser: { name: string | null; major: string | null }
+  os: { name: string | null }
+  model: string | null
+}
+
+/** Location estimated from the IP address. */
+export interface SessionLocation {
+  /** ISO 3166-1 alpha-2 country code. */
+  country: string | null
+  region: string | null
+  city: string | null
+}
+
+/** The client seen on a request of the session. */
+export interface SessionClient {
+  ip: string | null
+  user_agent: string | null
+  location: SessionLocation | null
 }
 
 export interface Session {
   id: string
-  finger_print?: SessionFingerPrint
+  user_id: string
+  /** OAuth app the session was issued to, such as the Nulvless CLI. `null` for sessions opened by signing in to the project directly. */
+  client_id: string | null
+  /** Whether this is the session making the request. */
+  current: boolean
   amr: Array<{ method: string; timestamp?: number }>
-  scopes: string[]
   aal: AssuranceLevel
-  invalidated: boolean
-  is_current_session: boolean
-  created_at: string
-  updated_at: string
+  scopes: string[]
+  /** `null` when the sign-in carried neither a user agent nor a device id. */
+  device: SessionDevice | null
+  /** The client that signed in. */
+  initial: SessionClient
+  /** The client that last refreshed the session. */
+  last: SessionClient
+  authenticated_at: string
+  last_active_at: string
   expires_at: string
-  sudo_expires_at?: string | null
-  oauth_client_id?: string | null
+  sudo_expires_at: string | null
 }
 
 export type OAuthAppType = 'public' | 'confidential'

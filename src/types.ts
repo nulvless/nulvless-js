@@ -61,7 +61,6 @@ export interface ClientOptions {
    * @example Per-request resolution (e.g. forwardUserHeaders from a CLS store)
    * ```ts
    * createServerClient(url, sk, {
-   *   trackUser: true,
    *   headers: () => forwardUserHeaders(cls.get('req')),
    * })
    * ```
@@ -101,12 +100,15 @@ export interface ClientOptions {
    *
    * - `token` — key for the active session token. Defaults to `nlv-<slug>-token`.
    * - `accounts` — key for the multi-account store. Defaults to `nlv-<slug>-token-accounts`.
+   * - `deviceId` — key for the id of this device, created once and sent as `nlv-device-id`
+   *   so the auth service recognizes the device across sessions. Defaults to `nlv-<slug>-device-id`.
    *
    * Only used by `createClient` (browser).
    */
   storageKeys?: {
     token?: string
     accounts?: string
+    deviceId?: string
   }
   /**
    * When `true`, enables multi-account support — the SDK stores all signed-in
@@ -117,17 +119,6 @@ export interface ClientOptions {
    * Only used by `createClient` (browser).
    */
   multiUser?: boolean
-  /**
-   * When `true`, sends `nlv-user-tracking: "true"` on every request, signalling
-   * the auth service to collect device/browser fingerprint data for the session.
-   *
-   * In the browser (`createClient`), standard headers like `User-Agent`,
-   * `Origin`, and `Referer` are sent automatically by `fetch`.
-   *
-   * In the server (`createServerClient`), use `forwardUserHeaders(req)` via
-   * `options.headers` on each call to forward the real user's browser headers.
-   */
-  trackUser?: boolean
 }
 
 /**

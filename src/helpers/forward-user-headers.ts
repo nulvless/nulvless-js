@@ -1,28 +1,38 @@
-/**
- * Headers extracted from the user's browser request and forwarded to the
- * auth service so it can build an accurate session fingerprint (device,
- * browser, OS, IP-based location, etc.).
- */
-const TRACKING_HEADERS = [
-  'authorization',
-  'user-agent',
-  'host',
-  'origin',
-  'referer',
-  'accept',
-  'accept-language',
-  'sec-fetch-dest',
-  'x-forwarded-for',
-  'x-forwarded-host',
-  'x-forwarded-proto',
-  'cloudfront-forwarded-proto',
-] as const
-
 type NodeHeaders = Record<string, string | string[] | undefined>
 
+interface NodeRequest {
+  headers: NodeHeaders
+  socket?: { remoteAddress?: string | undefined }
+}
+
+function headerOf(req: Request | NodeRequest, name: string): string | undefined {
+  if (typeof Request !== 'undefined' && req instanceof Request) {
+    return req.headers.get(name) || undefined
+  }
+
+  const value = (req as NodeRequest).headers[name]
+  return (Array.isArray(value) ? value[0] : value) || undefined
+}
+
+function clientIpOf(req: Request | NodeRequest): string | undefined {
+  return (
+    headerOf(req, 'cf-connecting-ip') ??
+    headerOf(req, 'x-real-ip') ??
+    headerOf(req, 'x-forwarded-for')?.split(',')[0]?.trim() ??
+    ((req as NodeRequest).socket?.remoteAddress || undefined)
+  )
+}
+
 /**
- * Extracts user browser headers from an incoming server request and returns
- * them as a plain `Record<string, string>` ready to pass via `options.headers`.
+ * Builds the headers that tell the auth service who the end user is when your
+ * backend calls it on their behalf: their bearer token, their IP address, their
+ * browser's user agent and, when the browser sent it, their `nlv-device-id`.
+ * Sessions opened this way show the user's device and location instead of your
+ * server's.
+ *
+ * The IP is read from `cf-connecting-ip`, then `x-real-ip`, then the first
+ * address of `x-forwarded-for`, then the socket. Only the private key is trusted
+ * to report it, so it has no effect from `createClient`.
  *
  * Accepts:
  * - **Web `Request`** — Next.js App Router, Cloudflare Workers, Deno
@@ -44,26 +54,16 @@ type NodeHeaders = Record<string, string | string[] | undefined>
  *   })
  * })
  */
-export function forwardUserHeaders(
-  req: Request | { headers: NodeHeaders },
-): Record<string, string> {
-  const result: Record<string, string> = {}
+export function forwardUserHeaders(req: Request | NodeRequest): Record<string, string> {
+  const authorization = headerOf(req, 'authorization')
+  const ip = clientIpOf(req)
+  const userAgent = headerOf(req, 'user-agent')
+  const deviceId = headerOf(req, 'nlv-device-id')
 
-  // Web Request API (Next.js App Router, Workers, Deno)
-  if (typeof Request !== 'undefined' && req instanceof Request) {
-    for (const key of TRACKING_HEADERS) {
-      const val = req.headers.get(key)
-      if (val) result[key] = val
-    }
-    return result
+  return {
+    ...(authorization ? { authorization } : {}),
+    ...(ip ? { 'nlv-forwarded-for': ip } : {}),
+    ...(userAgent ? { 'nlv-forwarded-user-agent': userAgent } : {}),
+    ...(deviceId ? { 'nlv-device-id': deviceId } : {}),
   }
-
-  // Node.js IncomingMessage (Express, Next.js Pages Router)
-  const nodeHeaders = (req as { headers: NodeHeaders }).headers
-  for (const key of TRACKING_HEADERS) {
-    const val = nodeHeaders[key]
-    if (val) result[key] = Array.isArray(val) ? val[0]! : val
-  }
-
-  return result
 }

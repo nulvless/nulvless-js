@@ -77,6 +77,7 @@ export interface HttpClientConfig extends ClientOptions {
     deauthOnFailure: boolean
     expiredToken?: string
   }) => Promise<string | null>
+  deviceId?: () => Promise<string>
 }
 
 function toError(err: unknown, timeout?: number): NulvlessError {
@@ -188,7 +189,8 @@ export class HttpClient {
   }
 
   private async send<T>(method: HttpMethod, path: string, options: SendOptions = {}, isRetry = false): Promise<NulvlessResult<T>> {
-    const headers = this.buildHeaders(options.headers, options.language, options.nonce, options.skipApiKey)
+    const deviceId = await this.config.deviceId?.()
+    const headers = this.buildHeaders(options.headers, options.language, options.nonce, options.skipApiKey, deviceId)
 
     const shouldThrow = options.throwErrors ?? this.config.throwErrors ?? false
 
@@ -302,6 +304,7 @@ export class HttpClient {
     languageOverride?: () => Language,
     nonce?: string,
     skipApiKey?: boolean,
+    deviceId?: string,
   ): Record<string, string> {
     const language = languageOverride?.() ?? this.config.language?.() ?? 'en-US'
 
@@ -310,9 +313,7 @@ export class HttpClient {
         'Content-Type': 'application/json',
         ...(skipApiKey ? {} : { 'x-platform-key': this.config.apiKey }),
         'nlv-lang': language,
-        ...(this.config.trackUser !== undefined
-          ? { 'nlv-user-tracking': String(this.config.trackUser) }
-          : {}),
+        ...(deviceId ? { 'nlv-device-id': deviceId } : {}),
         ...(nonce ? { 'nlv-sudo-nonce': nonce } : {}),
       },
       resolveConfigHeaders(this.config.headers),

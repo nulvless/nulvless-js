@@ -3,6 +3,7 @@ import type { ClientOptions, ServerClientOptions } from './types'
 import { AuthBrowserClient, AuthServerClient } from './auth'
 import { CommsClient } from './comms'
 import { SessionManager } from './session/manager'
+import { DeviceId } from './session/deviceId'
 import { MemoryStorageAdapter, Storage } from './storage'
 import type { NulvlessStorage } from './storage/types'
 
@@ -26,6 +27,7 @@ export class NulvlessClient {
     const accountsKey = options?.storageKeys?.accounts ?? `${tokenKey}-accounts`
     const storage = options?.storage ?? defaultStorage()
     const session = new SessionManager(storage, tokenKey)
+    const deviceId = new DeviceId(storage, options?.storageKeys?.deviceId ?? `nlv-${subdomain}-device-id`)
     this.auth = new AuthBrowserClient(
       new HttpClient({
         baseUrl: `${base}/auth`,
@@ -36,6 +38,7 @@ export class NulvlessClient {
             deauthOnFailure,
             ...(expiredToken ? { expiredToken } : {}),
           }),
+        deviceId: () => deviceId.get(),
       }),
       session,
       storage,

@@ -39,6 +39,34 @@ describe('AuthBrowserClient', () => {
     for (const client of clients.splice(0)) client.auth.dispose()
   })
 
+  describe('device', () => {
+    it('sends the same device id on every request and keeps it in storage', async () => {
+      const storage = new MemoryStorageAdapter()
+      const { requests } = mockFetch(reply({ body: signedIn() }), reply({ body: signedIn() }))
+
+      await makeClient({ storage }).auth.signIn({ email: 'a@b.co', password: 'pw' })
+      await makeClient({ storage }).auth.signIn({ email: 'a@b.co', password: 'pw' })
+
+      const [first, second] = requests.map(request => request.headers['nlv-device-id'])
+      expect(first).toMatch(/^[0-9a-f-]{36}$/)
+      expect(second).toEqual(first)
+      expect(await storage.getItem('nlv-app-device-id')).toEqual(first)
+    })
+
+    it('reads the device id from the storage key the app chose', async () => {
+      const storage = new MemoryStorageAdapter()
+      await storage.setItem('my-device', 'device-a')
+      const { requests } = mockFetch(reply({ body: signedIn() }))
+
+      await makeClient({ storage, storageKeys: { token: 'token', deviceId: 'my-device' } }).auth.signIn({
+        email: 'a@b.co',
+        password: 'pw',
+      })
+
+      expect(requests[0]?.headers['nlv-device-id']).toEqual('device-a')
+    })
+  })
+
   describe('sign-in', () => {
     it('stores the session and emits signed-in', async () => {
       mockFetch(reply({ body: signedIn() }))

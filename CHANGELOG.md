@@ -6,6 +6,28 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+Sessions describe the device they run on and the client seen when they started and when they were last refreshed. Requires the auth service and the gateway with device tracking.
+
+### Added
+
+- `createClient` creates an id for the device once, keeps it in the storage under `nlv-<slug>-device-id`, and sends it as `nlv-device-id` on every request, so the auth service recognizes the device across sessions. `storageKeys.deviceId` changes the key.
+- `Session.device` (`SessionDevice`) describes the device: `hash`, `type`, `browser`, `os` and `model`.
+- `Session.initial` and `Session.last` (`SessionClient`) hold the IP, user agent and location of the client that signed in and of the one that last refreshed the session.
+- `Session.user_id`, `Session.authenticated_at` and `Session.last_active_at`.
+
+### Changed
+
+- `forwardUserHeaders(request)` sends the end user as `nlv-forwarded-for` and `nlv-forwarded-user-agent`, with their bearer token and `nlv-device-id`, instead of copying the browser's headers. The IP comes from `cf-connecting-ip`, `x-real-ip`, the first address of `x-forwarded-for` or the socket, in that order. Only private keys are trusted to report the end user.
+- `Session.is_current_session` is now `Session.current`, and `Session.oauth_client_id` is now `Session.client_id`.
+
+### Removed
+
+- The `trackUser` option and the `nlv-user-tracking` header. Every session records its device and client.
+- `Session.finger_print` and `SessionFingerPrint`. Use `Session.device`, `Session.initial` and `Session.last`.
+- `Session.invalidated`, `Session.created_at` and `Session.updated_at`. Use `Session.authenticated_at` and `Session.last_active_at`.
+
 ## [0.5.0] - 2026-12-01
 
 Permissions now belong to the APIs a project protects (resource servers), and resources are `type:id`. Requires the auth service with resource servers.

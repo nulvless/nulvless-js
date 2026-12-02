@@ -39,7 +39,7 @@ if (error) {
 
 ### Server
 
-Use the secret key on the server only, and forward the user's request headers on calls made on their behalf.
+Use the secret key on the server only. On calls made on the user's behalf, pass `forwardUserHeaders(request)`: it carries their token, IP, user agent and device id, so their sessions show their device instead of your server.
 
 ```ts
 import { createServerClient, forwardUserHeaders } from '@nulvless/nulvless-js'
