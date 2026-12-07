@@ -67,6 +67,7 @@ Every method returns `{ data, error }` instead of throwing — see [Error handli
 - **OAuth 2.1 / OpenID Connect provider** — let third-party apps sign in with your project. [Docs](https://nulvless.com/docs/sdk/oauth)
 - **Administration** — users, roles and OAuth apps from your backend. [Docs](https://nulvless.com/docs/sdk/admin)
 - **Communications** — transactional email and SMS from templates. [Docs](https://nulvless.com/docs/sdk/comms)
+- **Storage** — files with path rules, large uploads in parts, image transformations, download links, versioning and S3 access keys. [Docs](https://nulvless.com/docs/sdk/storage)
 
 Framework guides: [Next.js](https://nulvless.com/docs/frameworks/nextjs) · [React](https://nulvless.com/docs/frameworks/react) · [Vue](https://nulvless.com/docs/frameworks/vue) · [Angular](https://nulvless.com/docs/frameworks/angular) · [Node.js](https://nulvless.com/docs/frameworks/node) · [Express](https://nulvless.com/docs/frameworks/express) · [Fastify](https://nulvless.com/docs/frameworks/fastify) · [NestJS](https://nulvless.com/docs/nestjs)
 

@@ -31,6 +31,7 @@ src/
     grants/       # auth.grants.* (server only)
     admin/             # auth.admin.*     (server only)
   comms/               # comms.email.* / comms.sms.*
+  file-storage/        # storage.* — files, uploads, signed URLs, buckets; bucket access and S3 on the server
   session/             # SessionManager — token storage, proactive refresh
   storage/             # Storage adapters: Local, Session, Memory, Cache
   helpers/             # forwardUserHeaders

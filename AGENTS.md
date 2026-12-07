@@ -37,6 +37,7 @@ src/
     grants/            # auth.grants.* (server only)
     admin/             # auth.admin.*  (server only)
   comms/               # comms.email.* / comms.sms.* / comms.templates.* (server only)
+  file-storage/        # storage.bucket(name).* / storage.uploads.* / storage.buckets.*; bucketAccess, s3 (server only)
   session/
     manager.ts         # SessionManager — storage, renewal on use, scheduled renewal
     locks.ts           # Cross-tab lock (Web Locks, in-process fallback)
@@ -105,7 +106,7 @@ Params of sudo-protected methods extend `Nonce`; the method destructures `nonce`
 
 ## Tests
 
-Specs exercise the SDK through a mocked `fetch` (`src/tests/support/fetch.ts`) and assert the exact method, path, query, headers and body of each call. Endpoint mappings are table-driven (`src/auth/tests/endpoints.spec.ts`, `src/comms/tests/comms.spec.ts`) — add a row for every new method.
+Specs exercise the SDK through a mocked `fetch` (`src/tests/support/fetch.ts`) and assert the exact method, path, query, headers and body of each call. Endpoint mappings are table-driven (`src/auth/tests/endpoints.spec.ts`, `src/comms/tests/comms.spec.ts`, `src/file-storage/tests/storage.spec.ts`) — add a row for every new method.
 
 ## Releases
 
