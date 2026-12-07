@@ -12,6 +12,19 @@ export { OAuthClient, OAuthGrantsClient } from './auth/oauth'
 export { AdminClient } from './auth/admin'
 export { CommsClient, EmailClient, SmsClient } from './comms'
 export { TemplatesClient } from './comms/templates'
+export {
+  StorageClient,
+  StorageServerClient,
+  BucketClient,
+  DeletedFilesClient,
+  UploadSessionsClient,
+  BucketsClient,
+  ServerBucketsClient,
+  BucketAccessClient,
+  S3SettingsClient,
+  S3CredentialsClient,
+  StorageRules,
+} from './file-storage'
 export { HttpClient } from './http'
 export { NulvlessException } from './exceptions/nulvless.exception'
 export { Storage } from './storage'
@@ -24,6 +37,7 @@ export type * from './types'
 export type * from './error-codes'
 export type * from './auth/types'
 export type * from './comms/types'
+export type * from './file-storage/types'
 
 import type { ClientOptions, ServerClientOptions } from './types'
 import { NulvlessClient, NulvlessServerClient } from './client'
@@ -31,7 +45,7 @@ import { NulvlessClient, NulvlessServerClient } from './client'
 /**
  * Creates a browser-safe client using a public key (`pk_...`).
  *
- * Exposes: `.auth`
+ * Exposes: `.auth`, `.storage`
  *
  * @example
  * import { createClient } from '@nulvless/nulvless-js'
@@ -55,7 +69,7 @@ export function createClient(
  * Creates a server-side client using a private key (`sk_...`).
  * Never use this in browser code.
  *
- * Exposes: `.auth`, `.comms`
+ * Exposes: `.auth`, `.comms`, `.storage`
  *
  * @example
  * import { createServerClient } from '@nulvless/nulvless-js'

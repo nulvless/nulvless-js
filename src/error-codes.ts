@@ -1,5 +1,6 @@
 export type SdkErrorCode =
   | 'no_session'
+  | 'upload_session_mismatch'
   | 'request_timeout'
   | 'network_error'
   | 'invalid_path'
@@ -89,10 +90,63 @@ export type EdgeFunctionErrorCode =
   | 'resource_unavailable'
   | 'internal_server_error'
 
+export type StorageErrorCode =
+  | 'access_denied'
+  | 'bucket_already_exists'
+  | 'bucket_not_empty'
+  | 'bucket_not_found'
+  | 'bucket_setting_reserved'
+  | 'content_type_not_allowed'
+  | 'delegated_tokens_not_accepted'
+  | 'deleted_file_not_found'
+  | 'file_already_exists'
+  | 'file_changed'
+  | 'file_not_found'
+  | 'file_too_large'
+  | 'image_not_supported'
+  | 'image_preset_not_found'
+  | 'image_preset_required'
+  | 'image_too_large'
+  | 'images_disabled'
+  | 'images_unavailable'
+  | 'incompatible_list_options'
+  | 'incomplete_upload'
+  | 'insufficient_scope'
+  | 'invalid_bucket_id'
+  | 'invalid_cache_control'
+  | 'invalid_content_encoding'
+  | 'invalid_content_type'
+  | 'invalid_cursor'
+  | 'invalid_image_option'
+  | 'invalid_metadata'
+  | 'invalid_part_number'
+  | 'invalid_part_size'
+  | 'invalid_path'
+  | 'invalid_precondition'
+  | 'invalid_signature'
+  | 'invalid_user_token'
+  | 'lifetime_too_long'
+  | 'missing_file'
+  | 'quota_exceeded'
+  | 'range_not_satisfiable'
+  | 'revision_not_found'
+  | 'signature_expired'
+  | 'storage_unavailable'
+  | 'tenant_suspended'
+  | 'token_for_another_audience'
+  | 'too_many_files'
+  | 'unknown_tenant'
+  | 'unreadable_image'
+  | 'upload_session_not_found'
+  | 'use_upload_session'
+  | 'user_tokens_not_accepted'
+  | 'versioning_needs_revisions'
+
 export type ErrorCode =
   | SdkErrorCode
   | GatewayErrorCode
   | AuthErrorCode
   | OAuthErrorCode
   | CommsErrorCode
+  | StorageErrorCode
   | (string & {})

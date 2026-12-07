@@ -2,6 +2,7 @@ import { HttpClient } from './http'
 import type { ClientOptions, ServerClientOptions } from './types'
 import { AuthBrowserClient, AuthServerClient } from './auth'
 import { CommsClient } from './comms'
+import { StorageClient, StorageServerClient } from './file-storage'
 import { SessionManager } from './session/manager'
 import { DeviceId } from './session/deviceId'
 import { MemoryStorageAdapter, Storage } from './storage'
@@ -19,6 +20,7 @@ function defaultStorage(): NulvlessStorage {
  */
 export class NulvlessClient {
   readonly auth: AuthBrowserClient
+  readonly storage: StorageClient
 
   constructor(baseUrl: string, publicKey: string, options?: ClientOptions) {
     const base = baseUrl.replace(/\/+$/, '')
@@ -46,6 +48,21 @@ export class NulvlessClient {
       options?.multiUser ?? false,
       options?.autoRefresh ?? true,
     )
+    this.storage = new StorageClient(
+      new HttpClient({
+        baseUrl: `${base}/storage`,
+        apiKey: publicKey,
+        ...options,
+        onTokenExpired: ({ deauthOnFailure, expiredToken }) =>
+          session.forceRefresh({
+            deauthOnFailure,
+            ...(expiredToken ? { expiredToken } : {}),
+          }),
+        deviceId: () => deviceId.get(),
+      }),
+      () => session.getValidToken(),
+      `${base}/storage`,
+    )
   }
 }
 
@@ -58,10 +75,16 @@ export class NulvlessClient {
 export class NulvlessServerClient {
   readonly auth: AuthServerClient
   readonly comms: CommsClient
+  readonly storage: StorageServerClient
 
   constructor(baseUrl: string, privateKey: string, options?: ServerClientOptions) {
     const base = baseUrl.replace(/\/+$/, '')
     this.auth = new AuthServerClient(new HttpClient({ baseUrl: `${base}/auth`, apiKey: privateKey, ...options }))
     this.comms = new CommsClient(new HttpClient({ baseUrl: `${base}/comms`, apiKey: privateKey, ...options }))
+    this.storage = new StorageServerClient(
+      new HttpClient({ baseUrl: `${base}/storage`, apiKey: privateKey, ...options }),
+      () => Promise.resolve(null),
+      `${base}/storage`,
+    )
   }
 }
