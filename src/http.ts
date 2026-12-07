@@ -8,6 +8,8 @@ type QueryParams = Record<string, QueryValue | QueryValue[] | undefined>
 
 const DOT_SEGMENT = /(^|\/)\.{1,2}(\/|$)/
 
+export type BinaryBody = Blob | ArrayBuffer | ArrayBufferView | ReadableStream<Uint8Array> | string
+
 interface SendOptions {
   query?: QueryParams
   /** Override or add headers for this request. Merged over client-level headers. */
@@ -23,6 +25,10 @@ interface SendOptions {
   nonce?: string | undefined
   /** Omit the `x-platform-key` header — for public endpoints that don't require it. */
   skipApiKey?: boolean
+  /** Send `body` as it is instead of as JSON. */
+  binary?: boolean
+  /** Read a successful response as a `Blob` instead of JSON. */
+  responseAs?: 'json' | 'blob'
 }
 
 function resolveConfigHeaders(
@@ -47,6 +53,10 @@ function findHeader(headers: Record<string, string> | undefined, name: string): 
   const wanted = name.toLowerCase()
 
   return Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === wanted)?.[1]
+}
+
+export function filePath(path: string): string {
+  return path.split('/').map(encodeURIComponent).join('/')
 }
 
 export function route(strings: TemplateStringsArray, ...values: Array<string | number>): string {
@@ -173,6 +183,30 @@ export class HttpClient {
   }
 
   /**
+   * Sends raw bytes. `Content-Type` defaults to `application/octet-stream`.
+   */
+  async sendBytes<T>(
+    method: 'PUT' | 'POST',
+    path: string,
+    body: BinaryBody,
+    options?: Omit<SendOptions, 'body' | 'binary'>,
+  ): Promise<NulvlessResult<T>> {
+    return this.send<T>(method, path, {
+      ...options,
+      headers: mergeHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+      body,
+      binary: true,
+    })
+  }
+
+  /**
+   * Reads a response body as a `Blob`.
+   */
+  async getBlob(path: string, options?: Omit<SendOptions, 'body' | 'responseAs'>): Promise<NulvlessResult<Blob>> {
+    return this.send<Blob>('GET', path, { ...options, responseAs: 'blob' })
+  }
+
+  /**
    * Returns `true` when the error warrants a single token-refresh retry:
    * - Any 401 on an authenticated request
    * - 403 with `forbidden_access_waiting_accept` or `forbidden_resource_access` codes
@@ -209,12 +243,15 @@ export class HttpClient {
 
     try {
       const url = this.buildUrl(path, options.query)
-      const init: RequestInit = { method, headers, signal: controller.signal }
+      const init: RequestInit & { duplex?: 'half' } = { method, headers, signal: controller.signal }
 
       if (options.body !== undefined) {
         const contentType = findHeader(headers, 'Content-Type')
 
-        if (contentType === 'application/x-www-form-urlencoded') {
+        if (options.binary) {
+          init.body = options.body as BodyInit
+          if (options.body instanceof ReadableStream) init.duplex = 'half'
+        } else if (contentType === 'application/x-www-form-urlencoded') {
           init.body = new URLSearchParams(options.body as Record<string, string>).toString()
         } else {
           init.body = JSON.stringify(options.body)
@@ -222,7 +259,8 @@ export class HttpClient {
       }
 
       const response = await fetch(url, init)
-      const body = await this.parseBody(response)
+      const body =
+        response.ok && options.responseAs === 'blob' ? await response.blob() : await this.parseBody(response)
 
       if (this.config.debug) {
         console.debug(`[nulvless] ← ${method} ${path} ${response.status} (${Date.now() - start}ms)`)
@@ -235,6 +273,7 @@ export class HttpClient {
         // Reactive refresh: on specific 401/403 responses, refresh once and retry.
         if (
           !isRetry &&
+          !(options.body instanceof ReadableStream) &&
           this.config.onTokenExpired &&
           this.shouldRetryWithRefresh(response.status, code, headers)
         ) {

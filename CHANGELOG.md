@@ -6,6 +6,21 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `nulvless.storage` on browser and server clients. `storage.bucket(name)` uploads, downloads, lists, moves, copies, restores and deletes files, reads revisions, and builds addresses for public files and transformed images (`url`, `imageUrl`). Browser calls carry the signed-in user's token, so the bucket rules apply; without a session only rules for `anyone` apply.
+- `storage.bucket(name).uploadLarge` sends large files in parts through upload sessions, several at a time, retrying parts that fail, with `onProgress`; `sessionId` resumes an upload sending only the parts still missing. `storage.uploads` exposes the sessions directly.
+- `storage.bucket(name).createSignedUrl` signs a URL that downloads a file without a key until it expires, and `createSignedUploadUrl` signs one that lets anyone holding it upload to one path; pass it as `token` to `upload` or `uploadLarge`.
+- `storage.bucket(name).deleteMany` deletes many files in one call and reports the paths it could not delete.
+- `storage.bucket(name).deleted` lists, restores and purges files deleted while versioning kept their revisions.
+- `storage.buckets` creates, lists, reads, changes and deletes buckets. Server clients manage every bucket and also empty them. Browser clients, and server clients that forward a user's `Authorization` header, act as that user: they manage the buckets the bucket rules allow, without setting `rules`, `lifecycle`, `quota` or `max_file_size`, and the file rules apply.
+- Server clients add `storage.bucketAccess` (who besides service keys may manage buckets, and what buckets created by users start with) and `storage.s3` (connection details and access keys).
+- `StorageRules.publicRead()`, `StorageRules.ownFolder()` and `StorageRules.ownBucket()` build common file rules, and `StorageRules.bucketsOfOwner()` a bucket rule.
+- `StorageErrorCode` lists the storage error codes.
+- File paths are limited to 850 bytes, so the blob store can name each revision after its bucket and path.
+- `StoredFile` and `FileRevision` carry `sha256` (null for files sent in parts) and `s3_etag`, the ETag the S3 API gives the file. Send `revision_id` as `if_match` to replace or delete an exact revision.
+- Storage params and results name their fields in snake_case (`content_type`, `revision_id`, `expires_at`), like the auth ones; options that stay in the SDK, such as `onProgress` and `sessionId`, keep camelCase.
+
 ## [0.6.0] - 2026-12-02
 
 Sessions describe the device they run on and the client seen when they started and when they were last refreshed. Requires the auth service and the gateway with device tracking.
